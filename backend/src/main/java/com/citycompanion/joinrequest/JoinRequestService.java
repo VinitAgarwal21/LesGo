@@ -11,6 +11,7 @@ import com.citycompanion.kafka.events.DomainEventPayloads;
 import com.citycompanion.joinrequest.dto.CreateJoinRequest;
 import com.citycompanion.joinrequest.dto.JoinRequestResponse;
 import com.citycompanion.outbox.OutboxService;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,15 +36,9 @@ public class JoinRequestService {
         Activity activity = activityRepository.findByIdForUpdate(activityId)
                 .filter(item -> "ACTIVE".equals(item.getStatus()))
                 .orElseThrow(() -> new ResourceNotFoundException("Activity not found"));
-        if (activity.getCreatorId().equals(requesterId)) {
-            throw new BadRequestException("You cannot join your own activity");
-        }
-        if (activity.getAvailableSlots() < 1) {
-            throw new ConflictException("This activity is full");
-        }
-        if (joinRequestRepository.existsByActivityIdAndRequesterId(activityId, requesterId)) {
-            throw new ConflictException("You already requested to join this activity");
-        }
+        if (activity.getCreatorId().equals(requesterId)) throw new BadRequestException("You cannot join your own activity");
+        if (activity.getAvailableSlots() < 1) throw new ConflictException("This activity is full");
+        if (joinRequestRepository.existsByActivityIdAndRequesterId(activityId, requesterId)) throw new ConflictException("You already requested to join this activity");
 
         JoinRequest request = new JoinRequest();
         request.setActivityId(activityId);
@@ -58,26 +53,21 @@ public class JoinRequestService {
 
     @Transactional(readOnly = true)
     public List<JoinRequestResponse> listForCreator(UUID activityId, UUID creatorId) {
-        Activity activity = activityRepository.findById(activityId)
-                .orElseThrow(() -> new ResourceNotFoundException("Activity not found"));
+        Activity activity = activityRepository.findById(activityId).orElseThrow(() -> new ResourceNotFoundException("Activity not found"));
         if (!activity.getCreatorId().equals(creatorId)) throw new ForbiddenException("Only the activity creator can review requests");
-        return joinRequestRepository.findAllByActivityIdOrderByCreatedAtAsc(activityId).stream()
-                .map(JoinRequestResponse::from).toList();
+        return joinRequestRepository.findAllByActivityIdOrderByCreatedAtAsc(activityId).stream().map(JoinRequestResponse::from).toList();
     }
 
     @Transactional
+    @CacheEvict(value = "activities", allEntries = true)
     public JoinRequestResponse review(UUID requestId, UUID creatorId, String decision) {
-        JoinRequest request = joinRequestRepository.findById(requestId)
-                .orElseThrow(() -> new ResourceNotFoundException("Join request not found"));
-        Activity activity = activityRepository.findByIdForUpdate(request.getActivityId())
-                .orElseThrow(() -> new ResourceNotFoundException("Activity not found"));
+        JoinRequest request = joinRequestRepository.findById(requestId).orElseThrow(() -> new ResourceNotFoundException("Join request not found"));
+        Activity activity = activityRepository.findByIdForUpdate(request.getActivityId()).orElseThrow(() -> new ResourceNotFoundException("Activity not found"));
         if (!activity.getCreatorId().equals(creatorId)) throw new ForbiddenException("Only the activity creator can review requests");
         if (!"PENDING".equals(request.getStatus())) throw new ConflictException("This request has already been reviewed");
 
         String normalized = decision.trim().toUpperCase();
-        if (!normalized.equals("APPROVE") && !normalized.equals("REJECT")) {
-            throw new BadRequestException("Decision must be APPROVE or REJECT");
-        }
+        if (!normalized.equals("APPROVE") && !normalized.equals("REJECT")) throw new BadRequestException("Decision must be APPROVE or REJECT");
         if (normalized.equals("APPROVE")) {
             if (activity.getAvailableSlots() < 1) throw new ConflictException("This activity is full");
             activity.decrementAvailableSlots();
@@ -89,8 +79,7 @@ public class JoinRequestService {
         String topic = normalized.equals("APPROVE") ? KafkaTopics.JOIN_APPROVED : KafkaTopics.JOIN_REJECTED;
         outboxService.recordEvent("JOIN_REQUEST", request.getId(), "JOIN_" + request.getStatus(), 1, topic,
                 activity.getId().toString(), new DomainEventPayloads.JoinDecisionPayload(request.getId(), activity.getId(),
-                        request.getRequesterId(), creatorId, activity.getTitle(), activity.getCategory(), request.getStatus(),
-                        activity.getAvailableSlots()));
+                        request.getRequesterId(), creatorId, activity.getTitle(), activity.getCategory(), request.getStatus(), activity.getAvailableSlots()));
         return JoinRequestResponse.from(request);
     }
 }

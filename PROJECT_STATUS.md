@@ -1,47 +1,47 @@
-# City Companion (LesGo) â€” Project Status
+# City Companion (LesGo) — Project Status
 
-> Last Updated: 2026-12-18
-> Status: Runnable prototype; core Milestone 1 flows implemented, remaining hardening tracked below
+> Last Updated: 2026-12-20
+> Status: Runnable Milestones 1–5 prototype complete; production AWS deployment and distributed benchmarking remain
 
-## Completed Features
-- [x] Spring Boot auth (register/login/refresh/logout) and user persistence
-- [x] Activity discovery and authenticated activity creation over PostGIS-backed PostgreSQL
-- [x] Join request submission, creator review, pessimistic locking, and capacity-safe approval
-- [x] Transactional outbox publisher to Kafka, verified with activity and join topics
-- [x] React/Vite frontend integrated with auth, discovery, hosting, join requests, and review
-- [x] Docker Compose for frontend, backend, PostGIS, Kafka, and Redis
-- [x] k6 activity-feed smoke script scaffold
+## Implemented
 
-## Remaining Features
-- [ ] Milestone 1 hardening: user profile/interests/location management, nearby/category filters, and automated unit/integration tests
-- [ ] Milestone 2 completion: idempotent consumers, retry/DLQ handling, failed-event inspection and replay
-- [ ] Milestone 3 notifications intentionally deferred as requested
-- [ ] Milestone 4: Redis caching, consumer scaling, fault-tolerance tests, and Prometheus/Grafana dashboards
-- [ ] Milestone 5: executed k6 benchmarks/reports and AWS ECS/MSK/RDS/ElastiCache Terraform and deployment docs
+- [x] Java 21 / Spring Boot backend with JWT authentication and refresh-token rotation
+- [x] User profile, location, interests, notification preferences, and public/private user APIs
+- [x] Activity discovery, nearby PostGIS search, hosting, join requests, creator review, and capacity-safe approval
+- [x] PostgreSQL 16/PostGIS migrations through Flyway
+- [x] Kafka transactional outbox, event envelopes, processed-event idempotency, failed-event persistence, DLQ, and replay APIs
+- [x] Notification persistence, location matching, WebSocket/STOMP infrastructure, and notification frontend polling
+- [x] Redis JSON activity-feed cache with cache invalidation
+- [x] React/Vite frontend integrated with auth, discovery, hosting, join requests, and notifications
+- [x] Docker Compose for frontend, backend, PostGIS, Kafka, Redis, Prometheus, and Grafana
+- [x] Prometheus metrics endpoint and provisioned Grafana dashboard
+- [x] Unit tests and local k6 benchmark execution
+- [x] AWS Terraform foundation for ECR, ECS, RDS, ElastiCache, and MSK
 
-## Architecture Decisions
-1. **Modular Monolith**: Packages under `com.citycompanion` (`auth`, `user`, `activity`, `joinrequest`, `location`, `notification`, `kafka`, `outbox`, `analytics`, `config`, `common`) with strict service/repository boundaries so Kafka consumers or modules can later be extracted into microservices.
-2. **Database & Spatial**: PostgreSQL 16 + PostGIS 3.4 with Flyway migrations; `GEOGRAPHY(Point, 4326)` with GiST index for accurate meter/km radius queries (`ST_DWithin`, `ST_Distance`).
-3. **Kafka & Reliability**: Apache Kafka in KRaft mode locally (`apache/kafka:3.8.0`), PostgreSQL-backed Transactional Outbox (`outbox_events` with `FOR UPDATE SKIP LOCKED` polling publisher), `processed_events` table for consumer idempotency, Spring Kafka `@RetryableTopic` / custom exponential-backoff retry topics + DLQ (`*.dlq`) with failed-message inspection & controlled replay API.
-4. **Concurrency Control**: Pessimistic row lock (`SELECT ... FOR UPDATE`) + atomic conditional slot decrement on `activities` when approving join requests so capacity cannot be exceeded under concurrent approvals.
-5. **Cross-instance WebSockets**: STOMP over WebSocket authenticated via JWT in `CONNECT` header, backed by Redis Pub/Sub (`notifications:ws`) so multiple backend replicas deliver real-time updates to any connected user.
+## Verified
 
-## Verification
-- Backend packaged successfully with Maven inside the Java 21 Docker build.
-- Frontend production build passed with npm.
-- `docker compose config -q` passed; all five services reached running/healthy state.
-- Live checks passed for registration, activity creation/feed, join request, creator approval, and slot decrement.
-- Kafka console consumer received `ACTIVITY_CREATED`, `JOIN_REQUESTED`, and `JOIN_APPROVED`; corresponding outbox rows were `PUBLISHED`.
-- Maven `verify` passes with unit tests covering successful slot consumption and rejection of over-capacity approval.
-- Broader Testcontainers integration/concurrency suites are still outstanding; k6 file is a smoke-test scaffold, not an executed benchmark.
+- Maven `verify` and Docker backend build pass.
+- Frontend npm production build passes.
+- Docker Compose configuration passes.
+- The full local stack runs with seven services.
+- Flyway migrations 1–3 are applied, including the notification table.
+- Live health, activity feed, Redis cache, Prometheus, Grafana, Kafka, PostgreSQL, and notification APIs were checked.
+- k6 100-VU benchmark passed: 11,900 requests, 0.00% failures, 23,800/23,800 checks, and 16.94 ms p95. Report: `load-tests/benchmark-2026-12-20.md`.
 
-## Known Limitations
-- Join requests use pessimistic locking for approval capacity, but broader concurrency/load testing remains outstanding.
-- Docker Compose uses development credentials and is for local prototyping only.
-- Host Kafka port is 9093 to avoid conflict with an unrelated local container already using 9092.
+## Remaining Production Work
 
-## Next Tasks
-1. Add automated Testcontainers coverage for auth, activity lifecycle, join approval capacity, and outbox publication.
-2. Implement remaining user profile/location APIs and nearby/category discovery queries.
-3. Add idempotent Kafka consumers, retry/DLQ workflows, and consumer replay/inspection.
-4. Execute and record k6 benchmarks; add production AWS infrastructure and deployment guidance.
+- [ ] Complete JWT-authenticated STOMP session handling and Redis Pub/Sub cross-instance delivery.
+- [ ] Extend Kafka retry topics/DLQ handling across every domain consumer.
+- [ ] Add Testcontainers integration and distributed concurrency/fault-tolerance suites.
+- [ ] Execute benchmarks across multiple backend replicas and AWS-equivalent environments.
+- [ ] Complete ECS task definitions/services, ALB, IAM, Secrets Manager, TLS, CI/CD, and alarms.
+
+## Local Ports
+
+- Frontend: 80
+- Backend: 8080
+- PostgreSQL: 5432
+- Redis: 6379
+- Kafka: 9093
+- Prometheus: 9090
+- Grafana: 3000

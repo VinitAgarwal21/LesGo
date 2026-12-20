@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: LesGo
+    orgId: 1
+    folder: LesGo
+    type: file
+    disableDeletion: false
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, CalendarDays, Check, Compass, MapPin, Plus, Search, Users, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Bell, CalendarDays, Check, Compass, MapPin, Plus, Search, Users, X } from 'lucide-react';
 
 const categories = ['All', 'OUTDOORS', 'FOOD', 'CULTURE', 'SPORTS', 'OTHER'];
 const tokenKey = 'lesgo.accessToken';
@@ -42,6 +42,8 @@ export default function App() {
   const [createOpen, setCreateOpen] = useState(false);
   const [requestsActivity, setRequestsActivity] = useState(null);
   const [joinRequests, setJoinRequests] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
 
@@ -131,13 +133,41 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      return;
+    }
+
+    async function loadNotifications() {
+      try {
+        setNotifications(await request('/api/notifications'));
+      } catch {
+        setNotifications([]);
+      }
+    }
+
+    loadNotifications();
+    const interval = window.setInterval(loadNotifications, 15000);
+    return () => window.clearInterval(interval);
+  }, [user]);
+
+  async function markNotificationRead(notificationId) {
+    try {
+      await request(`/api/notifications/${notificationId}/read`, { method: 'PATCH' });
+      setNotifications((current) => current.map((item) => item.id === notificationId ? { ...item, readAt: new Date().toISOString() } : item));
+    } catch (error) {
+      setNotice(error.message);
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <a className="wordmark" href="#top" aria-label="LesGo home"><span className="wordmark-mark">L</span>lesgo<span className="wordmark-period">.</span></a>
         <nav className="top-nav" aria-label="Main navigation"><a className="active" href="#discover">Discover</a><a href="#about">How it works</a></nav>
         <div className="account-actions">
-          {user ? <><span className="user-greeting">Hey, {user.name?.split(' ')[0]}</span><button className="text-button" onClick={signOut}>Log out</button></> : <button className="text-button" onClick={() => setAuthOpen(true)}>Log in</button>}
+          {user ? <><button className="notification-button" onClick={() => setNotificationsOpen((open) => !open)} aria-label="Notifications"><Bell size={17} /><span>{notifications.filter((item) => !item.readAt).length}</span></button><span className="user-greeting">Hey, {user.name?.split(' ')[0]}</span><button className="text-button" onClick={signOut}>Log out</button></> : <button className="text-button" onClick={() => setAuthOpen(true)}>Log in</button>}
           <button className="create-button" onClick={() => user ? setCreateOpen(true) : setAuthOpen(true)}><Plus size={16} strokeWidth={2.6} /><span>Host a plan</span></button>
         </div>
       </header>
@@ -197,6 +227,7 @@ export default function App() {
       {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} onSubmit={handleAuth} />}
       {createOpen && <CreateDialog onClose={() => setCreateOpen(false)} onSubmit={handleCreate} />}
       {requestsActivity && <RequestsDialog activity={requestsActivity} requests={joinRequests} onClose={() => setRequestsActivity(null)} onReview={reviewJoinRequest} />}
+      {notificationsOpen && <aside className="notification-panel" aria-label="Notifications"><div className="notification-panel-heading"><b>Notifications</b><button onClick={() => setNotificationsOpen(false)} aria-label="Close notifications"><X size={15} /></button></div>{notifications.length ? notifications.map((notification) => <button className={notification.readAt ? 'notification-row read' : 'notification-row'} key={notification.id} onClick={() => markNotificationRead(notification.id)}><span><b>{notification.title}</b><small>{notification.message}</small></span>{!notification.readAt && <i />}</button>) : <div className="notification-empty">Nothing new yet.</div>}</aside>}
     </div>
   );
 }

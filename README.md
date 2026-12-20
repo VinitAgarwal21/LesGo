@@ -107,24 +107,28 @@ k6 run load-tests/activities-smoke.js
 
 The script is a load-test starting point. Record and review actual run output before presenting results as a benchmark; no benchmark report is committed yet.
 
-## Milestone Status
-
-### Completed in the current prototype
-
-- **Milestone 1 core slice:** JWT auth, active activity feed, authenticated activity creation, join-request submission and review, capacity-safe approvals, PostGIS-backed persistence, and an integrated React frontend.
-- **Milestone 2 foundation:** Kafka KRaft local service, domain event envelopes, PostgreSQL transactional outbox, scheduled publishing, and retry state for publisher failures.
-- **Milestone 5 foundation:** Docker Compose topology, health checks, persistent local volumes, and a k6 load-test script.
-
-### Still to complete
-
-- **Milestone 1 hardening:** User profile/interests/location APIs, nearby and category API queries, and broader automated API/database integration tests.
-- **Milestone 2 reliability:** Idempotent consumers, consumer retries and DLQs, failed-event inspection, and controlled replay.
-- **Milestone 3 notifications:** Location-based matching, notification persistence/fan-out, WebSockets, and notification UI are not implemented by design at this stage.
-- **Milestone 4:** Redis caching, consumer scaling, fault-tolerance/concurrency testing, and Prometheus/Grafana dashboards.
-- **Milestone 5:** Execute and document k6 benchmarks, verify full-stack behavior under load/failure, and add AWS ECS/MSK/RDS/ElastiCache Terraform and deployment documentation.
-
-See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the tracked implementation checklist and verification notes.
 
 ## Configuration and Security Notes
 
 Compose provides local development defaults for database credentials and the JWT signing secret so the prototype can start without extra setup. These defaults are not suitable for shared or production deployments. Set strong values for `POSTGRES_PASSWORD` and `JWT_SECRET` through your local Compose environment before exposing any service beyond your machine. Do not commit real credentials. Production deployment also requires proper secret management, network restrictions, and authenticated Kafka/database access.
+## Monitoring
+
+Prometheus scrapes Spring Boot metrics from `/actuator/prometheus`. Grafana is provisioned with a Prometheus datasource and a LesGo backend dashboard.
+
+After starting Compose:
+
+- Prometheus: http://localhost:9090
+- Grafana: http://localhost:3000
+- Grafana credentials: `admin` / `admin` unless overridden with `GF_SECURITY_ADMIN_USER` and `GF_SECURITY_ADMIN_PASSWORD`
+
+## AWS Infrastructure Scaffold
+
+The Milestone 5 infrastructure foundation is under `infrastructure/terraform`. It defines ECR repositories, an ECS cluster, RDS PostgreSQL, ElastiCache Redis, and Amazon MSK resources. It does not yet create ECS task definitions/services, load balancers, IAM, secrets, network routing, or a complete CI/CD pipeline.
+
+Use `docs/aws-deployment.md` for validation and release guidance. Production infrastructure values and credentials must be supplied securely rather than committed to source control.
+
+## Benchmark Results
+
+A local 100-VU, 120-second k6 run completed successfully with 11,900 HTTP requests, 0.00% failures, 23,800/23,800 checks passed, and 16.94 ms p95 latency. This was a local Docker Compose benchmark; distributed AWS benchmarking remains future work.
+
+See [load-tests/benchmark-2026-12-20.md](load-tests/benchmark-2026-12-20.md) for the full result.

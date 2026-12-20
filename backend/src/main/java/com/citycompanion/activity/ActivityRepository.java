@@ -15,4 +15,18 @@ public interface ActivityRepository extends JpaRepository<Activity, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select activity from Activity activity where activity.id = :id")
     java.util.Optional<Activity> findByIdForUpdate(@Param("id") UUID id);
+
+    @Query(value = """
+        SELECT id FROM activities
+        WHERE status = 'ACTIVE'
+          AND location IS NOT NULL
+          AND ST_DWithin(location,
+              ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)::geography,
+              :radiusMeters)
+        ORDER BY ST_Distance(location,
+              ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)::geography)
+        """, nativeQuery = true)
+    List<UUID> findNearbyIds(@Param("latitude") double latitude,
+                             @Param("longitude") double longitude,
+                             @Param("radiusMeters") double radiusMeters);
 }
